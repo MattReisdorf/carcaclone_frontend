@@ -101,7 +101,7 @@ const LobbyPage: React.FC = () => {
       stompClient.subscribe(`/topic/lobby/${lobbyId}/start`, (message) => {
         const response: StartGameResponse = JSON.parse(message.body);
         if (response.gameId) {
-          navigate(`/${response.gameId}`)
+          navigate(`/game/${response.gameId}`)
         }
       });
       // --- ---
