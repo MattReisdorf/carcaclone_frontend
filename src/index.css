@@ -8,6 +8,7 @@
 @theme {
   --font-roboto: "Roboto", monospace;
   --breakpoint-md: 811px;
+  --breakpoint-xs: 30rem;
 
   --color-picton-blue-50: #f5fdff;
   --color-picton-blue-100: #e8fbff;
