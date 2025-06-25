@@ -32,7 +32,6 @@ const ChatDrawer: React.FC<ChatProps> = ({
   // Send Chat Handler
   const handleSendChat = () => {
     if (!chatDraft.trim() || !clientRef.current) {
-      console.log("Not Chat Draft or Not Currnet ClientRef");
       return;
     }
     const message: ChatMessage = {
