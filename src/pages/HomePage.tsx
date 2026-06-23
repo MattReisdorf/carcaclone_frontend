@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Client } from "@stomp/stompjs";
 import SockJS from "sockjs-client";
@@ -7,7 +7,7 @@ import { Lobby } from "../interfaces/LobbyInterfaces";
 // Importing logo from assets
 import logo from "../assets/carcaclone.png";
 
-import background from "../assets/landing-background-v1.png";
+// import background from "../assets/landing-background-v1.png";
 
 // For Generating Player Names
 import {
@@ -31,6 +31,10 @@ const generateUUID = () => {
 const HomePage: React.FC = () => {
   const clientRef = useRef<Client | null>(null);
   const navigate = useNavigate();
+  const [isLobbyCreationAvailable, setIsLobbyCreationAvailable] =
+    useState<boolean>(false);
+  const [showLobbyCreationAlert, setShowLobbyCreationAlert] =
+    useState<boolean>(false);
 
   // Retrieve or Generate and Store Player's UUID
   let playerId = localStorage.getItem("playerId");
@@ -62,6 +66,8 @@ const HomePage: React.FC = () => {
       debug: (msg) => console.log("[STOMP]", msg),
     });
     stompClient.onConnect = () => {
+      setIsLobbyCreationAvailable(true);
+      setShowLobbyCreationAlert(false);
       stompClient.subscribe(`/user/queue/lobbyCreated`, (message) => {
         try {
           const lobby: Lobby = JSON.parse(message.body);
@@ -74,6 +80,15 @@ const HomePage: React.FC = () => {
         }
       });
     };
+    stompClient.onStompError = () => {
+      setIsLobbyCreationAvailable(false);
+    };
+    stompClient.onWebSocketError = () => {
+      setIsLobbyCreationAvailable(false);
+    };
+    stompClient.onWebSocketClose = () => {
+      setIsLobbyCreationAvailable(false);
+    };
     stompClient.activate();
     console.log("Stomp Client Activated");
     clientRef.current = stompClient;
@@ -85,8 +100,26 @@ const HomePage: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!showLobbyCreationAlert) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setShowLobbyCreationAlert(false);
+    }, 4000);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [showLobbyCreationAlert]);
+
   // Create Lobby Handler
   const createLobby = () => {
+    if (!clientRef.current?.connected || !isLobbyCreationAvailable) {
+      setShowLobbyCreationAlert(true);
+      return;
+    }
+
+    setShowLobbyCreationAlert(false);
     console.log("Create Lobby Handler");
     clientRef.current?.publish({
       destination: "/app/lobby/createLobby",
@@ -101,8 +134,17 @@ const HomePage: React.FC = () => {
   return (
     <div
       className="bg-mirage-500 h-screen w-full bg-cover bg-center p-4"
-      style={{ backgroundImage: `url(${background})` }}
+      // style={{ backgroundImage: `url(${background})` }}
     >
+      {showLobbyCreationAlert ? (
+        <div className="pointer-events-none fixed top-4 left-1/2 z-50 -translate-x-1/2">
+          <div className="bg-mirage-600 border-supernova-500 w-[320px] rounded-lg border px-4 py-3 shadow-lg">
+            <p className="font-roboto text-alabaster-500 text-center text-sm">
+              Creating a lobby is currently unavailable. Please try again later.
+            </p>
+          </div>
+        </div>
+      ) : null}
       <div className="flex h-full w-full flex-col gap-4">
         <header className="flex h-[80px] w-full items-center justify-center">
           <img src={logo} alt="Carcaclone" style={{ height: 64, width: 205 }} />
