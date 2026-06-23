@@ -30,6 +30,8 @@ const generateUUID = () => {
 const LobbyList: React.FC = () => {
   const [lobbies, setLobbies] = useState<Lobby[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [hasResolvedInitialFetch, setHasResolvedInitialFetch] =
+    useState<boolean>(false);
 
   const clientRef = useRef<Client | null>(null);
   const navigate = useNavigate();
@@ -67,6 +69,8 @@ const LobbyList: React.FC = () => {
     } catch (error: any) {
       console.error(error.message);
       setError(error.message || "Failed to load lobbies");
+    } finally {
+      setHasResolvedInitialFetch(true);
     }
   }, []);
 
@@ -79,6 +83,10 @@ const LobbyList: React.FC = () => {
   }, [getLobbies]);
 
   useEffect(() => {
+    if (tick === 0) {
+      return;
+    }
+
     setTransitionEnabled(false);
     setBarWidth("0%");
 
@@ -126,9 +134,10 @@ const LobbyList: React.FC = () => {
 
   // Create Lobby Handler
   const createLobby = () => {
+
     console.log("Create Lobby Handler");
     clientRef.current?.publish({
-      destination: "/app/createLobby",
+      destination: "/app/lobby/createLobby",
       body: JSON.stringify({
         action: "createLobby",
         playerId: playerId,
@@ -136,6 +145,33 @@ const LobbyList: React.FC = () => {
       }),
     });
   };
+
+  if (!hasResolvedInitialFetch) {
+    return (
+      <div
+        className="bg-mirage-500 flex h-screen w-full flex-col gap-4 bg-cover bg-center p-4"
+        style={{ backgroundImage: `url(${background})` }}
+      >
+        <div className="h-[50px] w-full" />
+        <div className="flex h-full w-full flex-1 flex-col items-center justify-center gap-4">
+          <div className="bg-mirage-600 border-alabaster-900 flex h-full max-h-[600px] w-full max-w-[800px] flex-col rounded-2xl border-2 p-4">
+            <div className="flex h-[50px] w-full items-center justify-center">
+              <h1 className="font-roboto text-alabaster-500 text-xl font-semibold">
+                Active Lobbies
+              </h1>
+            </div>
+            <div className="flex w-full flex-1 flex-col items-center justify-center gap-16">
+              <h2 className="font-roboto text-alabaster-500 text-center text-lg">
+                Loading active lobbies...
+              </h2>
+            </div>
+            <div className="flex h-[80px] w-full items-center justify-center p-4"></div>
+          </div>
+        </div>
+        <div className="h-[50px] w-full" />
+      </div>
+    );
+  }
 
   if (error) {
     return (
@@ -151,13 +187,16 @@ const LobbyList: React.FC = () => {
                 No Active Lobbies
               </h1>
             </div>
+            {/* TODO: Possible error displays based on returned status code */}
             <div className="flex w-full flex-1 flex-col items-center justify-center gap-16">
               <h2 className="font-roboto text-alabaster-500 text-center text-lg">
-                There was an issue getting the active lobbies. Please try again
-                later.
+                There was an issue getting the active lobbies.
               </h2>
-              <h3 className="font-roboto text-alabaster-500 text-md text-center">
+              {/* <h3 className="font-roboto text-alabaster-500 text-md text-center">
                 {error}
+              </h3> */}
+              <h3 className="font-roboto text-alabaster-500 text-md text-center">
+                Please try again later.
               </h3>
             </div>
 
