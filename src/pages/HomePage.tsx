@@ -5,7 +5,7 @@ import SockJS from "sockjs-client";
 import { Lobby } from "../interfaces/LobbyInterfaces";
 
 // Importing logo from assets
-import logo from "../assets/carcaclone.png";
+// import logo from "../assets/carcaclone.png";
 
 // import background from "../assets/landing-background-v1.png";
 
@@ -146,15 +146,17 @@ const HomePage: React.FC = () => {
         </div>
       ) : null}
       <div className="flex h-full w-full flex-col gap-4">
-        <header className="flex h-[80px] w-full items-center justify-center">
-          <img src={logo} alt="Carcaclone" style={{ height: 64, width: 205 }} />
+        <header className="flex h-[80px] w-full items-center justify-center gap-3">
+          <h1 className="font-roboto text-alabaster-500 text-4xl font-bold">
+            Road and Realm
+          </h1>
         </header>
         <div className="flex w-full flex-1 flex-col items-center justify-center">
           <div className="flex h-[400px] w-[345px] flex-col gap-4">
             <div className="flex h-1/3 w-full items-center justify-center">
-              <h1 className="font-roboto text-alabaster-500 text-center text-2xl font-semibold">
-                Free Online Carcassonne
-              </h1>
+              <h2 className="font-roboto text-alabaster-500 text-center text-2xl font-semibold">
+                Free Online Alternative to Carcassonne
+              </h2>
             </div>
 
             <div className="grid h-2/3 w-full grid-cols-1 grid-rows-3 gap-4">
