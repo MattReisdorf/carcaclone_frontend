@@ -121,6 +121,10 @@ const LobbyPage: React.FC = () => {
 
     stompClient.activate();
     clientRef.current = stompClient;
+
+    return () => {
+      stompClient.deactivate();
+    };
   }, []);
 
   const handleReadyToggle = () => {
