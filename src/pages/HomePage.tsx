@@ -3,66 +3,28 @@ import { Link, useNavigate } from "react-router-dom";
 import { Client } from "@stomp/stompjs";
 import SockJS from "sockjs-client";
 import { Lobby } from "../interfaces/LobbyInterfaces";
-
-// Importing logo from assets
-// import logo from "../assets/carcaclone.png";
-
-// import background from "../assets/landing-background-v1.png";
-
-// For Generating Player Names
-import {
-  uniqueNamesGenerator,
-  names,
-  NumberDictionary,
-} from "unique-names-generator";
-
-// Generate Player's UUID
-const generateUUID = () => {
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(
-    /[xy]/g,
-    function (character) {
-      const rand = (Math.random() * 16) | 0,
-        value = character === "x" ? rand : (rand & 0x3) | 0x8;
-      return value.toString(16);
-    },
-  );
-};
+import { usePlayerSession } from "../hooks/usePlayerSession";
 
 const HomePage: React.FC = () => {
   const clientRef = useRef<Client | null>(null);
   const navigate = useNavigate();
+  const { playerSession, isLoadingPlayerSession, playerSessionError } =
+    usePlayerSession();
   const [isLobbyCreationAvailable, setIsLobbyCreationAvailable] =
     useState<boolean>(false);
   const [showLobbyCreationAlert, setShowLobbyCreationAlert] =
     useState<boolean>(false);
 
-  // Retrieve or Generate and Store Player's UUID
-  let playerId = localStorage.getItem("playerId");
-  if (!playerId) {
-    playerId = generateUUID();
-    localStorage.setItem("playerId", playerId);
-  }
-
-  // Retreive or Generate and Store Player's Display Name
-  let playerName = localStorage.getItem("playerName");
-  if (!playerName) {
-    playerName = uniqueNamesGenerator({
-      dictionaries: [names, NumberDictionary.generate({ min: 100, max: 999 })],
-      length: 2,
-      separator: "",
-      style: "capital",
-    });
-    localStorage.setItem("playerName", playerName);
-  }
-
   // Set up STOMP Client on Mount
   useEffect(() => {
+    if (!playerSession) {
+      return;
+    }
+
     const stompClient = new Client({
       brokerURL: undefined,
-      webSocketFactory: () =>
-        new SockJS(`http://localhost:8080/ws?playerId=${playerId}`),
+      webSocketFactory: () => new SockJS("http://localhost:8080/ws"),
       reconnectDelay: 5000,
-      connectHeaders: { playerId },
       debug: (msg) => console.log("[STOMP]", msg),
     });
     stompClient.onConnect = () => {
@@ -98,7 +60,7 @@ const HomePage: React.FC = () => {
       stompClient.deactivate();
       console.log("Stomp Client Deactivated");
     };
-  }, []);
+  }, [navigate, playerSession]);
 
   useEffect(() => {
     if (!showLobbyCreationAlert) {
@@ -114,7 +76,12 @@ const HomePage: React.FC = () => {
 
   // Create Lobby Handler
   const createLobby = () => {
-    if (!clientRef.current?.connected || !isLobbyCreationAvailable) {
+    if (
+      isLoadingPlayerSession ||
+      playerSessionError ||
+      !clientRef.current?.connected ||
+      !isLobbyCreationAvailable
+    ) {
       setShowLobbyCreationAlert(true);
       return;
     }
@@ -125,8 +92,6 @@ const HomePage: React.FC = () => {
       destination: "/app/lobby/createLobby",
       body: JSON.stringify({
         action: "createLobby",
-        playerId: playerId,
-        playerName: playerName,
       }),
     });
   };

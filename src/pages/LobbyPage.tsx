@@ -2,8 +2,6 @@ import axios from "axios";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChatMessage, Lobby, Player, StartGameResponse } from "../interfaces/LobbyInterfaces";
-import { generateUUID } from "../utils/GenerateUUID";
-import { generateUniqueName } from "../utils/GenerateUniqueName";
 import { Client } from "@stomp/stompjs";
 import SockJS from "sockjs-client";
 import GamePiece from "../components/GamePiece";
@@ -13,6 +11,7 @@ import background from "../assets/landing-background-v1.png";
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { XMarkIcon } from "@heroicons/react/24/solid";
 import SendSquare from "../components/SendSquare";
+import { usePlayerSession } from "../hooks/usePlayerSession";
 
 const LobbyPage: React.FC = () => {
   const { lobbyId } = useParams<{ lobbyId: string }>();
@@ -26,6 +25,7 @@ const LobbyPage: React.FC = () => {
   const [chatDraft, setChatDraft] = useState<string>("");
 
   const navigate = useNavigate();
+  const { playerSession } = usePlayerSession();
 
   const clientRef = useRef<Client | null>(null);
 
@@ -35,17 +35,6 @@ const LobbyPage: React.FC = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "instant" });
   }, [chatMessages]);
   // --- ---
-
-  let playerId = localStorage.getItem("playerId");
-  if (!playerId) {
-    playerId = generateUUID();
-    localStorage.setItem("playerId", playerId);
-  }
-  let playerName = localStorage.getItem("playerName");
-  if (!playerName) {
-    playerName = generateUniqueName();
-    localStorage.setItem("playerName", playerName);
-  }
 
   // --- FOR RESIZING THE GAME PIECE SVG ---
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
@@ -61,11 +50,12 @@ const LobbyPage: React.FC = () => {
   const getLobby = useCallback(async () => {
     try {
       const response = await axios.get<Lobby>(`/api/lobbies/${lobbyId}`);
+      setLobby(response.data);
       setHost(response.data.players.find((player) => player.host));
     } catch {
       setError("Lobby not found or an error occurred.");
     }
-  }, []);
+  }, [lobbyId]);
 
   useEffect(() => {
     if (!lobbyId) return;
@@ -74,6 +64,10 @@ const LobbyPage: React.FC = () => {
 
   // Set up STOMP Client on Mount
   useEffect(() => {
+    if (!lobbyId || !playerSession) {
+      return;
+    }
+
     const stompClient = new Client({
       brokerURL: undefined,
       webSocketFactory: () => new SockJS("http://localhost:8080/ws"),
@@ -106,17 +100,13 @@ const LobbyPage: React.FC = () => {
       });
       // --- ---
 
-      if (!(host?.playerId === playerId)) {
-        stompClient.publish({
-          destination: "/app/lobby/joinLobby",
-          body: JSON.stringify({
-            action: "join",
-            lobbyId: lobbyId,
-            playerId: playerId,
-            playerName: playerName,
-          }),
-        });
-      }
+      stompClient.publish({
+        destination: "/app/lobby/joinLobby",
+        body: JSON.stringify({
+          action: "join",
+          lobbyId: lobbyId,
+        }),
+      });
     };
 
     stompClient.activate();
@@ -125,7 +115,7 @@ const LobbyPage: React.FC = () => {
     return () => {
       stompClient.deactivate();
     };
-  }, []);
+  }, [lobbyId, navigate, playerSession]);
 
   const handleReadyToggle = () => {
     clientRef.current?.publish({
@@ -133,9 +123,6 @@ const LobbyPage: React.FC = () => {
       body: JSON.stringify({
         action: "ready",
         lobbyId: lobbyId,
-        playerId: playerId,
-        playerName: playerName,
-        playerColor: currentPlayer?.playerColor,
         isPlayerReady: !currentPlayer?.playerReady,
       }),
     });
@@ -158,8 +145,6 @@ const LobbyPage: React.FC = () => {
       body: JSON.stringify({
         action: "changeColor",
         lobbyId: lobbyId,
-        playerId: modalPlayer?.playerId,
-        playerName: modalPlayer?.playerName,
         playerColor: modalPlayer?.playerColor,
         newPlayerColor: color,
       }),
@@ -182,8 +167,8 @@ const LobbyPage: React.FC = () => {
     }
     const message: ChatMessage = {
       lobbyId: lobbyId!,
-      senderId: playerId,
-      senderName: playerName,
+      senderId: playerSession!.playerId,
+      senderName: playerSession!.playerName,
       senderColor: currentPlayer!.playerColor,
       content: chatDraft.trim(),
       timestamp: Date.now(),
@@ -196,7 +181,9 @@ const LobbyPage: React.FC = () => {
   };
 
 
-  const currentPlayer = lobby?.players.find((p) => p.playerId === playerId);
+  const currentPlayer = lobby?.players.find(
+    (p) => p.playerId === playerSession?.playerId,
+  );
   const allReady = lobby?.players.every((p) => p.playerReady);
   const enoughPlayers = lobby?.players.length! >= 2;
 
@@ -231,9 +218,9 @@ const LobbyPage: React.FC = () => {
                     <>
                       <span className="text-alabaster-500 font-roboto flex h-full items-center text-base font-semibold md:text-lg">
                         <div
-                          className={`mr-2 flex aspect-square h-[50%] min-h-[34px] items-center justify-center rounded-md ${player.playerId === playerId ? "cursor-pointer hover:scale-110" : "cursor-default"} `}
+                          className={`mr-2 flex aspect-square h-[50%] min-h-[34px] items-center justify-center rounded-md ${player.playerId === playerSession?.playerId ? "cursor-pointer hover:scale-110" : "cursor-default"} `}
                           onClick={
-                            player.playerId === playerId
+                            player.playerId === playerSession?.playerId
                               ? () => {
                                   setModalPlayer(player);
                                   setColorModalOpen(true);

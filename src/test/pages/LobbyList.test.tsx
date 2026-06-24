@@ -15,7 +15,6 @@ const testMocks = vi.hoisted(() => ({
   mockClients: [] as MockClientShape[],
   mockNavigate: vi.fn(),
   mockSockJS: vi.fn(),
-  mockUniqueNamesGenerator: vi.fn(() => "LobbyTester123"),
 }));
 
 type SubscriptionCallback = (message: { body: string }) => void;
@@ -71,18 +70,6 @@ vi.mock("sockjs-client", () => ({
   },
 }));
 
-vi.mock("unique-names-generator", () => ({
-  uniqueNamesGenerator: function () {
-    return testMocks.mockUniqueNamesGenerator();
-  },
-  names: ["Test"],
-  NumberDictionary: {
-    generate: function () {
-      return [123];
-    },
-  },
-}));
-
 vi.mock("react-router-dom", async () => {
   const actual = await vi.importActual<typeof import("react-router-dom")>(
     "react-router-dom",
@@ -112,11 +99,20 @@ const createDeferred = <T,>() => {
 
 describe("LobbyList", () => {
   beforeEach(() => {
-    localStorage.clear();
     testMocks.mockAxiosGet.mockReset();
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve({
+          data: {
+            playerId: "player-123",
+            playerName: "StoredName",
+          },
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
     testMocks.mockNavigate.mockReset();
     testMocks.mockSockJS.mockClear();
-    testMocks.mockUniqueNamesGenerator.mockClear();
     testMocks.mockClients.length = 0;
   });
 
@@ -132,7 +128,17 @@ describe("LobbyList", () => {
 
   it("shows a loading state before the first lobby fetch resolves", () => {
     const deferred = createDeferred<{ data: Lobby[] }>();
-    testMocks.mockAxiosGet.mockReturnValueOnce(deferred.promise);
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve({
+          data: {
+            playerId: "player-123",
+            playerName: "StoredName",
+          },
+        });
+      }
+      return deferred.promise;
+    });
 
     renderLobbyList();
 
@@ -142,7 +148,17 @@ describe("LobbyList", () => {
   });
 
   it("renders the empty state after a successful fetch with no lobbies", async () => {
-    testMocks.mockAxiosGet.mockResolvedValueOnce({ data: [] satisfies Lobby[] });
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve({
+          data: {
+            playerId: "player-123",
+            playerName: "StoredName",
+          },
+        });
+      }
+      return Promise.resolve({ data: [] satisfies Lobby[] });
+    });
 
     renderLobbyList();
 
@@ -155,8 +171,8 @@ describe("LobbyList", () => {
   it("renders lobby rows and refreshes them on the polling interval", async () => {
     vi.useFakeTimers();
 
-    testMocks.mockAxiosGet
-      .mockResolvedValueOnce({
+    const lobbyResponses = [
+      {
         data: [
           {
             lobbyId: "abcd1234-1111-2222-3333-444444444444",
@@ -180,8 +196,8 @@ describe("LobbyList", () => {
             privateLobby: false,
           },
         ] satisfies Lobby[],
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         data: [
           {
             lobbyId: "ff001122-1111-2222-3333-444444444444",
@@ -198,7 +214,19 @@ describe("LobbyList", () => {
             privateLobby: false,
           },
         ] satisfies Lobby[],
-      });
+      },
+    ];
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve({
+          data: {
+            playerId: "player-123",
+            playerName: "StoredName",
+          },
+        });
+      }
+      return Promise.resolve(lobbyResponses.shift() ?? { data: [] });
+    });
 
     const { container } = renderLobbyList();
 
@@ -217,7 +245,7 @@ describe("LobbyList", () => {
       await Promise.resolve();
     });
 
-    expect(testMocks.mockAxiosGet).toHaveBeenCalledTimes(2);
+    expect(testMocks.mockAxiosGet).toHaveBeenCalledTimes(3);
     expect(screen.getByRole("link", { name: "FF001122" })).toHaveAttribute(
       "href",
       "/lobby/ff001122-1111-2222-3333-444444444444",
@@ -225,7 +253,17 @@ describe("LobbyList", () => {
   });
 
   it("renders the error state when the lobby fetch fails", async () => {
-    testMocks.mockAxiosGet.mockRejectedValueOnce(new Error("Network Error"));
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve({
+          data: {
+            playerId: "player-123",
+            playerName: "StoredName",
+          },
+        });
+      }
+      return Promise.reject(new Error("Network Error"));
+    });
 
     renderLobbyList();
 
@@ -237,9 +275,17 @@ describe("LobbyList", () => {
   });
 
   it("publishes a create lobby message after the socket client connects", async () => {
-    testMocks.mockAxiosGet.mockResolvedValueOnce({ data: [] satisfies Lobby[] });
-    localStorage.setItem("playerId", "player-123");
-    localStorage.setItem("playerName", "StoredName");
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve({
+          data: {
+            playerId: "player-123",
+            playerName: "StoredName",
+          },
+        });
+      }
+      return Promise.resolve({ data: [] satisfies Lobby[] });
+    });
 
     renderLobbyList();
 
@@ -259,14 +305,22 @@ describe("LobbyList", () => {
       destination: "/app/lobby/createLobby",
       body: JSON.stringify({
         action: "createLobby",
-        playerId: "player-123",
-        playerName: "StoredName",
       }),
     });
   });
 
   it("navigates to the lobby page when the lobby-created socket event arrives", async () => {
-    testMocks.mockAxiosGet.mockResolvedValueOnce({ data: [] satisfies Lobby[] });
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve({
+          data: {
+            playerId: "player-123",
+            playerName: "StoredName",
+          },
+        });
+      }
+      return Promise.resolve({ data: [] satisfies Lobby[] });
+    });
 
     const { unmount } = renderLobbyList();
 
@@ -294,9 +348,6 @@ describe("LobbyList", () => {
     unmount();
 
     expect(client.deactivate).toHaveBeenCalledTimes(1);
-    expect(testMocks.mockSockJS).toHaveBeenCalledWith(
-      expect.stringMatching(/^http:\/\/localhost:8080\/ws\?playerId=/),
-    );
-    expect(testMocks.mockUniqueNamesGenerator).toHaveBeenCalledTimes(1);
+    expect(testMocks.mockSockJS).toHaveBeenCalledWith("http://localhost:8080/ws");
   });
 });

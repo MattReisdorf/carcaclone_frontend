@@ -4,9 +4,9 @@ import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
 
 const testMocks = vi.hoisted(() => ({
+  mockAxiosGet: vi.fn(),
   mockNavigate: vi.fn(),
   mockSockJS: vi.fn(),
-  mockUniqueNamesGenerator: vi.fn(() => "TestPlayer123"),
   mockClients: [] as MockClientShape[],
 }));
 
@@ -24,6 +24,12 @@ type MockClientShape = {
   subscribe: ReturnType<typeof vi.fn>;
   subscriptions: Record<string, SubscriptionCallback>;
 };
+
+vi.mock("axios", () => ({
+  default: {
+    get: testMocks.mockAxiosGet,
+  },
+}));
 
 vi.mock("@stomp/stompjs", () => ({
   Client: class implements MockClientShape {
@@ -63,18 +69,6 @@ vi.mock("sockjs-client", () => ({
   },
 }));
 
-vi.mock("unique-names-generator", () => ({
-  uniqueNamesGenerator: function () {
-    return testMocks.mockUniqueNamesGenerator();
-  },
-  names: ["Test"],
-  NumberDictionary: {
-    generate: function () {
-      return [123];
-    },
-  },
-}));
-
 vi.mock("react-router-dom", async () => {
   const actual = await vi.importActual<typeof import("react-router-dom")>(
     "react-router-dom",
@@ -93,10 +87,15 @@ const renderHomePage = (ui: ReactNode = <HomePage />) =>
 
 describe("HomePage", () => {
   beforeEach(() => {
-    localStorage.clear();
+    testMocks.mockAxiosGet.mockReset();
+    testMocks.mockAxiosGet.mockResolvedValue({
+      data: {
+        playerId: "player-123",
+        playerName: "StoredName",
+      },
+    });
     testMocks.mockNavigate.mockReset();
     testMocks.mockSockJS.mockClear();
-    testMocks.mockUniqueNamesGenerator.mockClear();
     testMocks.mockClients.length = 0;
     vi.useFakeTimers();
   });
@@ -130,17 +129,16 @@ describe("HomePage", () => {
     expect(screen.getByText("Made by Matt Reisdorf")).toBeInTheDocument();
   });
 
-  it("creates and stores player identity, then activates the socket client", () => {
+  it("fetches the player session, then activates the socket client", async () => {
     const { unmount } = renderHomePage();
+    await act(async () => {
+      await Promise.resolve();
+    });
 
-    expect(localStorage.getItem("playerId")).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
-    );
-    expect(localStorage.getItem("playerName")).toBe("TestPlayer123");
-    expect(testMocks.mockUniqueNamesGenerator).toHaveBeenCalledTimes(1);
-    expect(testMocks.mockSockJS).toHaveBeenCalledWith(
-      expect.stringMatching(/^http:\/\/localhost:8080\/ws\?playerId=/),
-    );
+    expect(testMocks.mockAxiosGet).toHaveBeenCalledWith("/api/session/me", {
+      withCredentials: true,
+    });
+    expect(testMocks.mockSockJS).toHaveBeenCalledWith("http://localhost:8080/ws");
     expect(testMocks.mockClients).toHaveLength(1);
     expect(testMocks.mockClients[0]?.activate).toHaveBeenCalledTimes(1);
 
@@ -151,6 +149,9 @@ describe("HomePage", () => {
 
   it("shows a temporary alert when create lobby is clicked before the client connects", async () => {
     renderHomePage();
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Create Lobby" }));
 
@@ -171,11 +172,11 @@ describe("HomePage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("publishes a create lobby message after the client connects", () => {
-    localStorage.setItem("playerId", "player-123");
-    localStorage.setItem("playerName", "StoredName");
-
+  it("publishes a create lobby message after the client connects", async () => {
     renderHomePage();
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     const client = testMocks.mockClients[0];
     expect(client).toBeDefined();
@@ -191,14 +192,15 @@ describe("HomePage", () => {
       destination: "/app/lobby/createLobby",
       body: JSON.stringify({
         action: "createLobby",
-        playerId: "player-123",
-        playerName: "StoredName",
       }),
     });
   });
 
-  it("navigates to the lobby page when lobby creation succeeds", () => {
+  it("navigates to the lobby page when lobby creation succeeds", async () => {
     renderHomePage();
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     const client = testMocks.mockClients[0];
     expect(client).toBeDefined();

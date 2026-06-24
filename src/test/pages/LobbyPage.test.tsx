@@ -132,6 +132,10 @@ const buildLobby = (players: Player[] = basePlayers()): Lobby => ({
   privateLobby: false,
 });
 
+const createSession = (playerId: string, playerName: string) => ({
+  data: { playerId, playerName },
+});
+
 const connectClient = (client: MockClientShape) => {
   act(() => {
     client.connected = true;
@@ -147,11 +151,8 @@ const pushLobbyUpdate = (client: MockClientShape, lobby: Lobby) => {
 
 describe("LobbyPage", () => {
   beforeEach(() => {
-    localStorage.clear();
     testMocks.mockAxiosGet.mockReset();
     testMocks.mockClients.length = 0;
-    testMocks.mockGenerateUUID.mockClear();
-    testMocks.mockGenerateUniqueName.mockClear();
     testMocks.mockNavigate.mockReset();
     testMocks.mockSockJS.mockClear();
     testMocks.mockUseParams.mockClear();
@@ -170,7 +171,12 @@ describe("LobbyPage", () => {
   });
 
   it("renders an error when the lobby fetch fails", async () => {
-    testMocks.mockAxiosGet.mockRejectedValueOnce(new Error("Not found"));
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve(createSession("guest-1", "GuestPlayer"));
+      }
+      return Promise.reject(new Error("Not found"));
+    });
 
     renderLobbyPage();
 
@@ -180,14 +186,20 @@ describe("LobbyPage", () => {
   });
 
   it("creates player identity, fetches the lobby, and joins over STOMP for a non-host player", async () => {
-    localStorage.setItem("playerId", "guest-1");
-    localStorage.setItem("playerName", "GuestPlayer");
-    testMocks.mockAxiosGet.mockResolvedValueOnce({ data: buildLobby() });
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve(createSession("guest-1", "GuestPlayer"));
+      }
+      return Promise.resolve({ data: buildLobby() });
+    });
 
     renderLobbyPage();
 
     await waitFor(() => {
       expect(testMocks.mockAxiosGet).toHaveBeenCalledWith("/api/lobbies/lobby-123");
+    });
+    await waitFor(() => {
+      expect(testMocks.mockClients[0]).toBeDefined();
     });
 
     const client = testMocks.mockClients[0];
@@ -212,20 +224,24 @@ describe("LobbyPage", () => {
       body: JSON.stringify({
         action: "join",
         lobbyId: "lobby-123",
-        playerId: "guest-1",
-        playerName: "GuestPlayer",
       }),
     });
     expect(testMocks.mockSockJS).toHaveBeenCalledWith("http://localhost:8080/ws");
   });
 
   it("renders lobby members and waiting slots after a lobby update arrives", async () => {
-    localStorage.setItem("playerId", "guest-1");
-    localStorage.setItem("playerName", "GuestPlayer");
-    testMocks.mockAxiosGet.mockResolvedValueOnce({ data: buildLobby() });
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve(createSession("guest-1", "GuestPlayer"));
+      }
+      return Promise.resolve({ data: buildLobby() });
+    });
 
     renderLobbyPage();
 
+    await waitFor(() => {
+      expect(testMocks.mockClients[0]).toBeDefined();
+    });
     const client = testMocks.mockClients[0];
     connectClient(client);
 
@@ -241,12 +257,18 @@ describe("LobbyPage", () => {
   });
 
   it("publishes ready and chat messages for the current player", async () => {
-    localStorage.setItem("playerId", "guest-1");
-    localStorage.setItem("playerName", "GuestPlayer");
-    testMocks.mockAxiosGet.mockResolvedValueOnce({ data: buildLobby() });
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve(createSession("guest-1", "GuestPlayer"));
+      }
+      return Promise.resolve({ data: buildLobby() });
+    });
 
     renderLobbyPage();
 
+    await waitFor(() => {
+      expect(testMocks.mockClients[0]).toBeDefined();
+    });
     const client = testMocks.mockClients[0];
     connectClient(client);
 
@@ -264,9 +286,6 @@ describe("LobbyPage", () => {
       body: JSON.stringify({
         action: "ready",
         lobbyId: "lobby-123",
-        playerId: "guest-1",
-        playerName: "GuestPlayer",
-        playerColor: "blue",
         isPlayerReady: true,
       }),
     });
@@ -289,12 +308,18 @@ describe("LobbyPage", () => {
   });
 
   it("renders incoming chat messages from the chat subscription", async () => {
-    localStorage.setItem("playerId", "guest-1");
-    localStorage.setItem("playerName", "GuestPlayer");
-    testMocks.mockAxiosGet.mockResolvedValueOnce({ data: buildLobby() });
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve(createSession("guest-1", "GuestPlayer"));
+      }
+      return Promise.resolve({ data: buildLobby() });
+    });
 
     renderLobbyPage();
 
+    await waitFor(() => {
+      expect(testMocks.mockClients[0]).toBeDefined();
+    });
     const client = testMocks.mockClients[0];
     connectClient(client);
 
@@ -317,8 +342,6 @@ describe("LobbyPage", () => {
   });
 
   it("shows host controls and publishes private/start actions for the host", async () => {
-    localStorage.setItem("playerId", "host-1");
-    localStorage.setItem("playerName", "HostPlayer");
     const hostLobby = buildLobby([
       {
         playerId: "host-1",
@@ -335,10 +358,18 @@ describe("LobbyPage", () => {
         playerReady: true,
       },
     ]);
-    testMocks.mockAxiosGet.mockResolvedValueOnce({ data: hostLobby });
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve(createSession("host-1", "HostPlayer"));
+      }
+      return Promise.resolve({ data: hostLobby });
+    });
 
     const { container } = renderLobbyPage();
 
+    await waitFor(() => {
+      expect(testMocks.mockClients[0]).toBeDefined();
+    });
     const client = testMocks.mockClients[0];
     connectClient(client);
 
@@ -397,8 +428,6 @@ describe("LobbyPage", () => {
       body: JSON.stringify({
         action: "changeColor",
         lobbyId: "lobby-123",
-        playerId: "host-1",
-        playerName: "HostPlayer",
         playerColor: "red",
         newPlayerColor: "green",
       }),
@@ -406,12 +435,18 @@ describe("LobbyPage", () => {
   });
 
   it("navigates to the game when a start event arrives and cleans up the socket on unmount", async () => {
-    localStorage.setItem("playerId", "guest-1");
-    localStorage.setItem("playerName", "GuestPlayer");
-    testMocks.mockAxiosGet.mockResolvedValueOnce({ data: buildLobby() });
+    testMocks.mockAxiosGet.mockImplementation((url: string) => {
+      if (url === "/api/session/me") {
+        return Promise.resolve(createSession("guest-1", "GuestPlayer"));
+      }
+      return Promise.resolve({ data: buildLobby() });
+    });
 
     const { unmount } = renderLobbyPage();
 
+    await waitFor(() => {
+      expect(testMocks.mockClients[0]).toBeDefined();
+    });
     const client = testMocks.mockClients[0];
     connectClient(client);
 
