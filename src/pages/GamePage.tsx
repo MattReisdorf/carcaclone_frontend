@@ -10,10 +10,12 @@ import { Direction, Game, Placement, Tile } from "../interfaces/GameInterfaces";
 import ChatBubble from "../components/ChatBubble";
 import RotateClockwise from "../components/RotateClockwise";
 import RotateCounterClockwise from "../components/RotateCounterClockwise";
+import { usePlayerSession } from "../hooks/usePlayerSession";
 
 const GamePage: React.FC = () => {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
+  const { playerSession } = usePlayerSession();
 
   // Chat Drawer Open State
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
@@ -31,12 +33,8 @@ const GamePage: React.FC = () => {
 
   // Drawn Tile State
   const [drawnTile, setDrawnTile] = useState<Tile | null>(null);
-
-
-
-  // Get playerId and playerName from localStorage
-  let playerId = localStorage.getItem("playerId");
-  let playerName = localStorage.getItem("playerName");
+  const playerId = playerSession?.playerId ?? null;
+  const playerName = playerSession?.playerName ?? null;
 
   const handleOpenChatDrawer = () => {
     setDrawerOpen(true);
@@ -51,6 +49,10 @@ const GamePage: React.FC = () => {
 
   // Initial Game Retrieval
   const getGame = useCallback(async () => {
+    if (!playerId) {
+      return;
+    }
+
     try {
       const response = await axios.get<Game>(`/api/games/${gameId}`);
       // If playerId is not in list of players -> redirect to home page
@@ -66,19 +68,22 @@ const GamePage: React.FC = () => {
     }
   }, [gameId, playerId, navigate]);
   useEffect(() => {
-    if (gameId) {
+    if (gameId && playerId) {
       getGame();
     }
-  }, [gameId, getGame]);
+  }, [gameId, getGame, playerId]);
 
   // ClientRef
   const clientRef = useRef<Client | null>(null);
   // Set Up STOMP Client on Mount
   useEffect(() => {
+    if (!playerSession) {
+      return;
+    }
+
     const stompClient = new Client({
       brokerURL: undefined,
-      webSocketFactory: () =>
-        new SockJS(`http://localhost:8080/ws?playerId=${playerId}`),
+      webSocketFactory: () => new SockJS("http://localhost:8080/ws"),
       reconnectDelay: 5000,
     });
 
@@ -118,7 +123,7 @@ const GamePage: React.FC = () => {
     return () => {
       stompClient.deactivate();
     };
-  }, []);
+  }, [gameId, playerSession]);
 
   // console.log(clientRef);
 
@@ -244,7 +249,6 @@ const GamePage: React.FC = () => {
       body: JSON.stringify({
         action: "drawTile",
         gameId: gameId,
-        playerId: playerId
       })
     })
   }
