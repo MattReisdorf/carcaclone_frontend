@@ -208,11 +208,6 @@ const GamePage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    // handleTestDraw();
-    console.log("orientation: ", orientation);
-  }, [orientation])
-
-  useEffect(() => {
     if (!game || !drawnTile) return;
     const rotated   = rotateTileDTO(drawnTile, orientation);
     const neighbors = getNeighborCoords(game.board.placements);
@@ -253,37 +248,22 @@ const GamePage: React.FC = () => {
     })
   }
 
-
- 
-
-  const handleTestPlace = () => {
-    clientRef.current?.publish({
-      destination: `/app/game/${gameId}/placeTile`,
-      body: JSON.stringify({
-        action: "placeTile",
-        // gameId: gameId,
-        // playerId: playerId
-      })
-    })
-
-    setDrawnTile(null);
-  }
-
   return (
     <div className="bg-mirage-700 relative flex h-screen w-screen flex-col">
-      <div className="flex flex-1 items-center justify-center overflow-visible">
-        <Board
-          board={game.board}
-          tileSize={80}
-          highlights={highlights}
-          onCellClick={handlePlaceTile}
-          playerActive = {(game.currentPlayerId === playerId ? true : false)}
-          tileDrawn = {(drawnTile != null)}
-        />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex-1 overflow-hidden p-4">
+          <Board
+            board={game.board}
+            tileSize={80}
+            highlights={highlights}
+            onCellClick={handlePlaceTile}
+            playerActive={game.currentPlayerId === playerId}
+            tileDrawn={drawnTile != null}
+          />
+        </div>
       </div>
 
-      {/* <div className = "relative"> */}
-      <div className="bg-mirage-600 border-mirage-400 z-10 flex h-32 sticky bottom-0 items-center justify-center border-t">
+      <div className="bg-mirage-600 border-mirage-400 z-10 flex h-32 shrink-0 items-center justify-center border-t">
         {!drawnTile && game.currentPlayerId === playerId && (
           <button
             onClick={() => {
